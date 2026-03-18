@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mi Barrio Sostenible - Geo-Auditoría</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+        }
+
+        .map-bg-standard {
+            background-color: #e5e3df;
+            background-image: radial-gradient(#000 0.5px, transparent 0.5px);
+            background-size: 30px 30px;
+        }
+
+        .map-bg-satellite {
+            background-color: #1a2a1a;
+            background-image: url('https://www.transparenttextures.com/patterns/dark-matter.png');
+        }
+
+        .risk-layer {
+            background: linear-gradient(45deg, rgba(239, 68, 68, 0.15), transparent, rgba(16, 185, 129, 0.1));
+            animation: pulse-risk 4s infinite alternate;
+        }
+
+        @keyframes pulse-risk {
+            from { opacity: 0.5; }
+            to { opacity: 0.8; }
+        }
+
+        .marker-pulse {
+            animation: marker-bounce 2s infinite;
+        }
+
+        @keyframes marker-bounce {
+            0%, 100% { transform: translateY(0) rotate(45deg); }
+            50% { transform: translateY(-5px) rotate(45deg); }
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #d1d5db;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+
+    <div class="flex h-screen w-full">
+        
+        <!-- SIDEBAR -->
+        <aside id="sidebar" class="w-72 bg-[#062c1b] text-white flex flex-col shrink-0 z-50 shadow-2xl transition-all duration-300">
+            <div class="p-8">
+                <div class="flex items-center gap-3 mb-1">
+                    <div class="bg-emerald-500 p-2 rounded-2xl shadow-lg">
+                        <i data-lucide="leaf" class="text-emerald-950 w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-black text-xl tracking-tighter uppercase italic leading-none">Mi Barrio</h1>
+                        <span class="text-[10px] font-bold text-emerald-400 uppercase tracking-widest leading-none">Sostenible</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Role Selector -->
+            <div class="px-6 mb-6">
+                <div class="bg-emerald-900/30 p-4 rounded-3xl border border-emerald-800/50">
+                    <label class="text-[10px] font-black text-emerald-500 uppercase block mb-2">Entorno de Trabajo</label>
+                    <select id="roleSelector" onchange="changeRole(this.value)" class="w-full bg-[#062c1b] border border-emerald-700 rounded-xl p-2 text-xs font-bold outline-none text-white">
+                        <option value="Inversionista">Inversionista</option>
+                        <option value="Analista">Analista de Riesgos</option>
+                        <option value="Admin">Administrador Global</option>
+                    </select>
+                </div>
+            </div>
+
+            <nav class="flex-1 px-4 space-y-2">
+                <button onclick="setTab('map')" id="btn-map" class="w-full flex items-center gap-3 p-4 rounded-2xl text-sm font-bold transition-all bg-emerald-600 shadow-xl">
+                    <i data-lucide="map" class="w-5 h-5"></i> Mapa Interactivo
+                </button>
+                <button onclick="setTab('manage')" id="btn-manage" class="w-full flex items-center gap-3 p-4 rounded-2xl text-sm font-bold transition-all hover:bg-emerald-900 text-emerald-300 hidden">
+                    <i data-lucide="edit-3" class="w-5 h-5"></i> Gestión de Riesgos
+                </button>
+                <button onclick="setTab('admin')" id="btn-admin" class="w-full flex items-center gap-3 p-4 rounded-2xl text-sm font-bold transition-all hover:bg-emerald-900 text-emerald-300 hidden">
+                    <i data-lucide="database" class="w-5 h-5"></i> Infraestructura
+                </button>
+                <button class="w-full flex items-center gap-3 p-4 rounded-2xl text-sm font-bold hover:bg-emerald-900 text-emerald-300 transition-all">
+                    <i data-lucide="file-text" class="w-5 h-5"></i> Auditorías Guardadas
+                </button>
+            </nav>
+
+            <div class="p-8 border-t border-emerald-900">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-full bg-emerald-500 flex items-center justify-center font-black text-emerald-950">AD</div>
+                    <div class="overflow-hidden">
+                        <p class="text-sm font-bold truncate">Auditor Eje</p>
+                        <p id="roleBadge" class="text-[9px] font-black uppercase text-emerald-400">INVERSIONISTA</p>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- MAIN AREA -->
+        <main class="flex-1 flex flex-col min-w-0">
+            
+            <!-- HEADER -->
+            <header class="h-20 bg-white border-b border-slate-200 flex items-center justify-between px-8 shrink-0 z-40">
+                <form onsubmit="handleSearch(event)" class="relative w-full max-w-2xl">
+                    <input id="searchInput" type="text" placeholder="Pereira, Manizales, Armenia... Busca un barrio" 
+                        class="w-full bg-slate-100 border-none rounded-2xl py-3.5 pl-14 pr-6 text-sm focus:ring-2 focus:ring-emerald-500 transition-all font-medium outline-none">
+                    <i data-lucide="search" class="absolute left-5 top-4 text-slate-400 w-5 h-5"></i>
+                </form>
+
+                <div class="flex items-center gap-4">
+                    <div class="hidden md:flex items-center gap-2 px-4 py-2 bg-blue-50 text-blue-700 rounded-xl border border-blue-100 text-[10px] font-black uppercase tracking-widest">
+                        Google Cloud Active
+                    </div>
+                    <button class="p-2.5 bg-slate-100 rounded-xl text-slate-500 relative">
+                        <i data-lucide="bell" class="w-5 h-5"></i>
+                        <span class="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full border-2 border-white"></span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- TAB CONTENT: MAP -->
+            <div id="tab-map" class="flex-1 flex flex-col lg:flex-row relative">
+                
+                <!-- MAP ENGINE -->
+                <div id="map-container" class="flex-1 relative map-bg-satellite group overflow-hidden">
+                    <div id="risk-layer" class="absolute inset-0 risk-layer hidden"></div>
+                    
+                    <!-- Markers will be injected here -->
+                    <div id="markers-layer" class="absolute inset-0"></div>
+
+                    <!-- Map Controls -->
+                    <div class="absolute right-6 bottom-10 flex flex-col gap-3 z-20">
+                        <div class="bg-white rounded-xl shadow-xl border border-slate-200 flex flex-col overflow-hidden">
+                            <button class="p-3 text-slate-600 hover:bg-slate-50 border-b border-slate-100"><i data-lucide="zoom-in" class="w-5 h-5"></i></button>
+                            <button class="p-3 text-slate-600 hover:bg-slate-50"><i data-lucide="zoom-out" class="w-5 h-5"></i></button>
+                        </div>
+                        <button class="bg-white p-3 rounded-xl shadow-xl border border-slate-200 text-slate-600 hover:text-emerald-600"><i data-lucide="compass" class="w-5 h-5"></i></button>
+                        <button class="bg-[#faba1a] p-3 rounded-xl shadow-xl border border-slate-300 text-white hover:brightness-110">
+                            <div class="w-5 h-5 flex flex-col items-center">
+                                <div class="w-2 h-2 rounded-full bg-white mb-0.5"></div>
+                                <div class="w-4 h-4 rounded-b-full rounded-t-sm bg-white"></div>
+                            </div>
+                        </button>
+                    </div>
+
+                    <!-- Layer Toggles -->
+                    <div class="absolute left-6 bottom-10 flex bg-white/90 backdrop-blur-xl p-1.5 rounded-2xl shadow-2xl border border-white/40">
+                        <button onclick="setMapType('standard')" id="map-std" class="px-5 py-2.5 rounded-xl text-xs font-black transition-all text-slate-500 hover:bg-slate-100 uppercase">Mapa</button>
+                        <button onclick="setMapType('satellite')" id="map-sat" class="px-5 py-2.5 rounded-xl text-xs font-black transition-all bg-emerald-600 text-white shadow-lg uppercase">Satélite</button>
+                        <button onclick="toggleRiskLayer()" id="map-risk" class="px-5 py-2.5 rounded-xl text-xs font-black transition-all text-slate-500 hover:bg-slate-100 uppercase">Riesgo</button>
+                    </div>
+                </div>
+
+                <!-- PLACE CARD (Right Panel) -->
+                <div id="place-card" class="w-full lg:w-[420px] bg-white h-full flex flex-col shadow-2xl z-30 translate-x-full lg:translate-x-0 transition-transform duration-500 overflow-hidden absolute right-0 lg:relative">
+                    <div class="flex-1 flex flex-col items-center justify-center p-12 text-center" id="empty-state">
+                        <div class="w-20 h-20 bg-slate-50 rounded-[2rem] flex items-center justify-center text-slate-200 mb-6 shadow-inner">
+                            <i data-lucide="map-pin" class="w-10 h-10"></i>
+                        </div>
+                        <h3 class="text-xl font-black text-slate-800 uppercase italic">Geo-Auditoría</h3>
+                        <p class="text-xs text-slate-400 font-bold uppercase tracking-widest mt-2 leading-relaxed">Selecciona un marcador en el mapa para iniciar la simulación de riesgo.</p>
+                    </div>
+                    <div id="card-content" class="hidden h-full flex flex-col overflow-y-auto">
+                        <!-- Content injected via JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB CONTENT: MANAGE -->
+            <div id="tab-manage" class="hidden flex-1 p-10 overflow-y-auto bg-slate-50 space-y-10">
+                <div class="max-w-6xl mx-auto flex items-center justify-between">
+                    <div>
+                        <h2 class="text-4xl font-black text-slate-800 italic uppercase leading-none">Simulador de Riesgos</h2>
+                        <p class="text-slate-500 text-[10px] font-black uppercase tracking-widest mt-2">Ajuste de variables territoriales - Eje Cafetero</p>
+                    </div>
+                    <button class="bg-slate-900 text-white px-8 py-3.5 rounded-2xl font-black text-sm shadow-xl flex items-center gap-3">
+                        <i data-lucide="plus" class="w-5 h-5"></i> AGREGAR ZONA
+                    </button>
+                </div>
+                <div id="manage-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 max-w-6xl mx-auto pb-20">
+                    <!-- Cards injected via JS -->
+                </div>
+            </div>
+
+            <!-- TAB CONTENT: ADMIN -->
+            <div id="tab-admin" class="hidden flex-1 flex flex-col items-center justify-center text-center p-10 space-y-6">
+                <div class="w-24 h-24 bg-red-100 text-red-600 rounded-[2.5rem] flex items-center justify-center shadow-xl">
+                    <i data-lucide="lock" class="w-12 h-12"></i>
+                </div>
+                <h2 class="text-3xl font-black text-slate-800 tracking-tight italic uppercase">Infraestructura Crítica</h2>
+                <p class="text-slate-400 font-medium max-w-sm mx-auto">Configuración de API Keys de Google, bases de datos y seguridad regional.</p>
+            </div>
+
+        </main>
+
+        <!-- SEARCH OVERLAY -->
+        <div id="search-overlay" class="hidden fixed inset-0 bg-white/80 backdrop-blur-sm z-[100] flex flex-col items-center justify-center">
+            <div class="w-16 h-16 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+            <p class="mt-6 text-slate-800 font-black uppercase tracking-widest text-xs animate-pulse">Analizando Geo-Datos...</p>
+        </div>
+
+    </div>
+
+    <script>
+        // --- DATA ---
+        const ZONES = [
+            {
+                id: 1,
+                name: "Sector Cerritos",
+                city: "Pereira",
+                riskScore: 94,
+                rating: 4.8,
+                reviews: 156,
+                details: {
+                    publicRisk: "Mínimo - Vigilancia privada 24/7.",
+                    environmental: "Nulo - Terreno plano estable.",
+                    pollution: "Nula - Zona paisajística.",
+                    airQuality: "Excelente (12 AQI)",
+                    plusvalia: "+8.5% anual"
+                },
+                threats: { landslide: 2, crime: 5, contamination: 3 },
+                address: "Km 10 Vía Cerritos, Pereira",
+                pos: { x: 30, y: 65 }
+            },
+            {
+                id: 2,
+                name: "Sector La Badea",
+                city: "Dosquebradas",
+                riskScore: 38,
+                rating: 3.2,
+                reviews: 92,
+                details: {
+                    publicRisk: "Moderado - Tráfico pesado.",
+                    environmental: "Medio - Laderas Río Otún.",
+                    pollution: "Crítico - Zona industrial alta.",
+                    airQuality: "Deficiente (92 AQI)",
+                    plusvalia: "+2.2% anual"
+                },
+                threats: { landslide: 42, crime: 48, contamination: 95 },
+                address: "Variante La Badea, Dosquebradas",
+                pos: { x: 50, y: 45 }
+            },
+            {
+                id: 3,
+                name: "Sector Chipre",
+                city: "Manizales",
+                riskScore: 81,
+                rating: 4.7,
+                reviews: 340,
+                details: {
+                    publicRisk: "Bajo - Alta presencia turística.",
+                    environmental: "Alto - Pendientes pronunciadas.",
+                    pollution: "Baja - Ventilación natural.",
+                    airQuality: "Muy Buena (20 AQI)",
+                    plusvalia: "+4.8% anual"
+                },
+                threats: { landslide: 65, crime: 10, contamination: 5 },
+                address: "Carrera 23, Chipre, Manizales",
+                pos: { x: 70, y: 25 }
+            }
+        ];
+
+        let currentRole = "Inversionista";
+        let activeTab = "map";
+        let selectedZone = null;
+        let mapType = "satellite";
+        let showRiskLayer = false;
+
+        // --- CORE FUNCTIONS ---
+        function init() {
+            lucide.createIcons();
+            renderMarkers();
+            renderManageGrid();
+        }
+
+        function setTab(tab) {
+            activeTab = tab;
+            document.querySelectorAll('main > div[id^="tab-"]').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`tab-${tab}`).classList.remove('hidden');
+            
+            // Sidebar button states
+            document.querySelectorAll('#sidebar nav button').forEach(el => {
+                el.classList.remove('bg-emerald-600', 'shadow-xl');
+                el.classList.add('hover:bg-emerald-900', 'text-emerald-300');
+            });
+            document.getElementById(`btn-${tab}`).classList.add('bg-emerald-600', 'shadow-xl');
+            document.getElementById(`btn-${tab}`).classList.remove('hover:bg-emerald-900', 'text-emerald-300');
+        }
+
+        function changeRole(role) {
+            currentRole = role;
+            document.getElementById('roleBadge').innerText = role.toUpperCase();
+            
+            // Role Visibility
+            const manageBtn = document.getElementById('btn-manage');
+            const adminBtn = document.getElementById('btn-admin');
+            
+            if (role === 'Analista' || role === 'Admin') manageBtn.classList.remove('hidden');
+            else manageBtn.classList.add('hidden');
+            
+            if (role === 'Admin') adminBtn.classList.remove('hidden');
+            else adminBtn.classList.add('hidden');
+            
+            if (activeTab === 'manage' && role === 'Inversionista') setTab('map');
+            if (activeTab === 'admin' && role !== 'Admin') setTab('map');
+        }
+
+        function handleSearch(e) {
+            e.preventDefault();
+            const query = document.getElementById('searchInput').value.toLowerCase();
+            const overlay = document.getElementById('search-overlay');
+            
+            overlay.classList.remove('hidden');
+            setTimeout(() => {
+                overlay.classList.add('hidden');
+                const found = ZONES.find(z => z.name.toLowerCase().includes(query) || z.city.toLowerCase().includes(query));
+                if (found) selectZone(found.id);
+            }, 800);
+        }
+
+        function selectZone(id) {
+            const zone = ZONES.find(z => z.id === id);
+            selectedZone = zone;
+            
+            document.getElementById('empty-state').classList.add('hidden');
+            const card = document.getElementById('card-content');
+            card.classList.remove('hidden');
+            
+            card.innerHTML = `
+                <div class="relative h-52 bg-emerald-900 shrink-0 overflow-hidden">
+                    <div class="absolute inset-0 bg-emerald-700/30"></div>
+                    <button onclick="deselectZone()" class="absolute top-4 left-4 p-2 bg-black/20 backdrop-blur rounded-full text-white hover:bg-black/40"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
+                    <div class="absolute bottom-4 right-4 flex gap-2">
+                        <button class="p-2 bg-white rounded-full text-blue-600 shadow-lg"><i data-lucide="share-2" class="w-4 h-4"></i></button>
+                        <button class="p-2 bg-white rounded-full text-blue-600 shadow-lg"><i data-lucide="star" class="w-4 h-4"></i></button>
+                    </div>
+                </div>
+                <div class="p-8 space-y-8">
+                    <div class="border-b border-slate-100 pb-6">
+                        <h2 class="text-2xl font-black text-slate-800 leading-none mb-2">${zone.name}</h2>
+                        <div class="flex items-center gap-2 mb-4">
+                            <span class="text-sm font-bold text-slate-700">${zone.rating}</span>
+                            <div class="flex text-amber-400"><i data-lucide="star" class="w-3 h-3 fill-current"></i><i data-lucide="star" class="w-3 h-3 fill-current"></i><i data-lucide="star" class="w-3 h-3 fill-current"></i><i data-lucide="star" class="w-3 h-3 fill-current"></i></div>
+                            <span class="text-xs text-slate-500">(${zone.reviews} reseñas)</span>
+                        </div>
+                        <div class="flex gap-2">
+                            <span class="px-3 py-1 bg-emerald-50 text-emerald-700 text-[9px] font-black rounded-full border border-emerald-100 uppercase">Sostenible</span>
+                            <span class="px-3 py-1 bg-blue-50 text-blue-700 text-[9px] font-black rounded-full border border-blue-100 uppercase">Inversión A+</span>
+                        </div>
+                    </div>
+                    <section>
+                        <h3 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2"><i data-lucide="alert-octagon" class="w-4 h-4"></i> Auditoría de Riesgos</h3>
+                        <div class="space-y-6">
+                            ${renderMeter('Riesgo Público', zone.threats.crime, 'text-red-500')}
+                            ${renderMeter('Ambiental', zone.threats.landslide, 'text-amber-500')}
+                            ${renderMeter('Contaminación', zone.threats.contamination, 'text-blue-500')}
+                        </div>
+                    </section>
+                    <div class="bg-emerald-950 p-8 rounded-[2rem] text-white space-y-4 shadow-xl">
+                        <h4 class="text-lg font-black italic">Dictamen Final</h4>
+                        <p class="text-xs text-emerald-100/70 leading-relaxed">${zone.riskScore > 75 ? 'Inversión IDÓNEA. Variables óptimas.' : 'AUDITORÍA REQUERIDA. Riesgos detectados.'}</p>
+                        <button class="w-full py-4 bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-black rounded-xl shadow-lg flex items-center justify-center gap-2">REPORTE SMART PDF <i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+            
+            // Animation for panel
+            const panel = document.getElementById('place-card');
+            panel.classList.remove('translate-x-full');
+        }
+
+        function deselectZone() {
+            selectedZone = null;
+            document.getElementById('place-card').classList.add('translate-x-full');
+            setTimeout(() => {
+                document.getElementById('empty-state').classList.remove('hidden');
+                document.getElementById('card-content').classList.add('hidden');
+            }, 300);
+        }
+
+        function renderMeter(label, value, color) {
+            const bgClass = color.replace('text-', 'bg-');
+            return `
+                <div class="space-y-1.5">
+                    <div class="flex justify-between text-[10px] font-bold uppercase tracking-tight">
+                        <span class="text-slate-500">${label}</span>
+                        <span class="${color}">${value}%</span>
+                    </div>
+                    <div class="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                        <div class="h-full ${bgClass} transition-all duration-1000" style="width: ${value}%"></div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderMarkers() {
+            const layer = document.getElementById('markers-layer');
+            layer.innerHTML = ZONES.map(z => `
+                <button onclick="selectZone(${z.id})" style="left: ${z.pos.x}%; top: ${z.pos.y}%" class="absolute -translate-x-1/2 -translate-y-full group z-10">
+                    <div class="flex flex-col items-center">
+                        <div class="bg-white px-2 py-1 rounded shadow-lg mb-1 border border-slate-200 opacity-0 group-hover:opacity-100 transition-opacity text-[10px] font-bold whitespace-nowrap">${z.name}</div>
+                        <div class="w-8 h-8 rounded-full border-2 border-white shadow-xl flex items-center justify-center ${z.riskScore > 80 ? 'bg-emerald-500' : 'bg-red-500'} marker-pulse">
+                            <i data-lucide="navigation" class="w-4 h-4 text-white rotate-45"></i>
+                        </div>
+                    </div>
+                </button>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function setMapType(type) {
+            mapType = type;
+            const container = document.getElementById('map-container');
+            const std = document.getElementById('map-std');
+            const sat = document.getElementById('map-sat');
+            
+            container.classList.remove('map-bg-standard', 'map-bg-satellite');
+            container.classList.add(`map-bg-${type}`);
+            
+            [std, sat].forEach(btn => {
+                btn.classList.remove('bg-emerald-600', 'text-white', 'shadow-lg');
+                btn.classList.add('text-slate-500', 'hover:bg-slate-100');
+            });
+            
+            const active = type === 'standard' ? std : sat;
+            active.classList.add('bg-emerald-600', 'text-white', 'shadow-lg');
+            active.classList.remove('text-slate-500', 'hover:bg-slate-100');
+        }
+
+        function toggleRiskLayer() {
+            showRiskLayer = !showRiskLayer;
+            const layer = document.getElementById('risk-layer');
+            const btn = document.getElementById('map-risk');
+            
+            if (showRiskLayer) {
+                layer.classList.remove('hidden');
+                btn.classList.add('bg-red-600', 'text-white', 'shadow-lg');
+                btn.classList.remove('text-slate-500', 'hover:bg-slate-100');
+            } else {
+                layer.classList.add('hidden');
+                btn.classList.remove('bg-red-600', 'text-white', 'shadow-lg');
+                btn.classList.add('text-slate-500', 'hover:bg-slate-100');
+            }
+        }
+
+        function renderManageGrid() {
+            const grid = document.getElementById('manage-grid');
+            grid.innerHTML = ZONES.map(z => `
+                <div class="bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-200">
+                    <div class="flex justify-between items-start mb-8">
+                        <div>
+                            <h4 class="font-black text-slate-800 text-xl leading-tight">${z.name}</h4>
+                            <span class="text-[10px] font-black text-emerald-600 uppercase tracking-widest">${z.city}</span>
+                        </div>
+                        <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-white bg-emerald-500 shadow-lg">
+                            <i data-lucide="edit-3" class="w-5 h-5"></i>
+                        </div>
+                    </div>
+                    <div class="space-y-6">
+                        ${renderRange(z.id, 'crime', 'Riesgo Público', z.threats.crime, 'accent-red-500')}
+                        ${renderRange(z.id, 'landslide', 'Inestabilidad', z.threats.landslide, 'accent-amber-500')}
+                        ${renderRange(z.id, 'pollution', 'Polución', z.threats.contamination, 'accent-blue-500')}
+                    </div>
+                    <div class="mt-8 pt-6 border-t border-slate-50 flex items-center justify-between">
+                        <button class="text-xs font-black text-emerald-600 flex items-center gap-2 hover:text-emerald-700">
+                            <i data-lucide="save" class="w-4 h-4"></i> GUARDAR
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function renderRange(id, key, label, value, accent) {
+            return `
+                <div class="space-y-3">
+                    <div class="flex justify-between text-[10px] font-black uppercase text-slate-400">
+                        <span>${label}</span>
+                        <span>${value}%</span>
+                    </div>
+                    <input type="range" min="0" max="100" value="${value}" oninput="updateZoneThreat(${id}, '${key}', this.value)" 
+                        class="w-full h-1.5 bg-slate-100 rounded-lg appearance-none cursor-pointer ${accent}">
+                </div>
+            `;
+        }
+
+        function updateZoneThreat(id, key, val) {
+            const zone = ZONES.find(z => z.id === id);
+            if (key === 'pollution') zone.threats.contamination = parseInt(val);
+            else zone.threats[key] = parseInt(val);
+            
+            // Recalculate risk score
+            const avg = (zone.threats.crime + zone.threats.landslide + (zone.threats.contamination || 0)) / 3;
+            zone.riskScore = Math.round(100 - avg);
+            
+            // Update UI
+            renderMarkers();
+            if (selectedZone && selectedZone.id === id) selectZone(id);
+        }
+
+        // Initialize App
+        window.onload = init;
+    </script>
+</body>
+</html>
